@@ -9,7 +9,7 @@ import (
 
 // Config holds LLM provider settings, persisted in settings.json.
 type Config struct {
-	Provider    string `json:"provider"`    // "ollama" | "llama-server"
+	Provider    string `json:"provider"`    // "ollama" | "llama-server" | "openai-local"
 	Model       string `json:"model"`       // ollama: model name; llama-server: full .gguf path
 	EndpointURL string `json:"endpointURL"` // ollama default: "http://localhost:11434"
 	Enabled     bool   `json:"enabled"`
@@ -63,7 +63,7 @@ func Load() Config {
 	if cfg.Model == "" {
 		cfg.Model = Default.Model
 	}
-	if cfg.EndpointURL == "" {
+	if cfg.EndpointURL == "" && cfg.Provider != "openai-local" {
 		cfg.EndpointURL = Default.EndpointURL
 	}
 	return cfg
