@@ -101,6 +101,14 @@ Models are downloaded on demand and stored in `~/Library/Application Support/jeb
 
 ---
 
+## Using an existing local model server
+
+In **Preferences → AI**, enter the local server URL (for example, `http://localhost:1234/v1`) and the exact model ID returned in `GET /v1/models`. Choose **Use local server**. jebi sends streaming requests to `POST /v1/chat/completions`. No Ollama bridge or model download is required.
+
+Use a trusted server running on this Mac. It can receive terminal context. Only localhost, 127.0.0.1 and [::1] are accepted, with or without a trailing `/v1`. Servers requiring a key are unsupported. Browsing the bundled models keeps your selection. Click **Use** on a downloaded model to switch back.
+
+---
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |

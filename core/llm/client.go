@@ -47,6 +47,22 @@ func NewStreamClient(endpointURL, model string) *StreamClient {
 	}
 }
 
+// NewLocalStreamClient keeps both model discovery and chat on the configured
+// local server. A redirect could otherwise forward terminal context elsewhere.
+func NewLocalStreamClient(endpointURL, model string) *StreamClient {
+	c := NewStreamClient(endpointURL, model)
+	c.httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c
+}
+
+func (c *StreamClient) ListModels(ctx context.Context) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpointURL+"/v1/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.httpClient.Do(req)
+}
+
 // Stream sends a chat completions request and streams tokens back on the
 // returned channel. Closed when the stream ends or ctx is cancelled.
 func (c *StreamClient) Stream(ctx context.Context, messages []ChatMessage) (<-chan ResponseChunk, error) {

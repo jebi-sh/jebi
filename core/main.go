@@ -29,6 +29,8 @@ func resolveProvider(cfg config.Config) llm.Provider {
 		return nil
 	}
 	switch cfg.Provider {
+	case "openai-local":
+		return providers.NewLocalProvider(cfg)
 	case "ollama":
 		return providers.NewOllamaProvider(cfg)
 	case "llama-server":

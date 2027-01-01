@@ -7,6 +7,10 @@ export default function AISection() {
   const { prefs, setAiExplainErrors, setAiDirectoryContext, setAiCommandSuggestions, setAiOutputAnalysis, setConfirmDestructiveCommands, resetDismissedRiskPatterns } = usePreferences()
   const [models, setModels] = useState([])
   const [downloadProgress, setDownloadProgress] = useState({})
+  const [endpoint, setEndpoint] = useState('http://localhost:1234')
+  const [modelId, setModelId] = useState('')
+  const [local, setLocal] = useState(null)
+  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [aiEnabled, setAiEnabledState] = useState(true)
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -15,7 +19,12 @@ export default function AISection() {
   useEffect(() => {
     window.electron.ai.getConfig().then(cfg => {
       if (cfg) setAiEnabledState(cfg.enabled !== false)
-      const activeModelPath = cfg?.provider !== 'ollama' ? (cfg?.model ?? null) : null
+      if (cfg?.provider === 'openai-local') {
+        setLocal(cfg)
+        setModelId(cfg.model ?? '')
+        setEndpoint(cfg.endpointURL ?? '')
+      }
+      const activeModelPath = !cfg?.provider || cfg.provider === 'llama-server' ? (cfg?.model ?? null) : null
       return window.electron.ai.listModels(activeModelPath)
     }).then(setModels).catch(console.error)
   }, [])
@@ -48,21 +57,51 @@ export default function AISection() {
     setModels(prev => prev.map(m => m.id === modelId ? { ...m, downloaded: false } : m))
   }, [])
 
-  const handleActivate = useCallback(async (model) => {
+  async function activate(config, bundledId) {
+    if (saving || !aiEnabled) return
     setSaving(true)
-    await window.electron.ai.saveConfig({
-      provider: 'llama-server', model: model.path,
-      endpointURL: 'http://localhost:11434', enabled: aiEnabled,
-    })
-    setModels(prev => prev.map(m => ({ ...m, active: m.id === model.id })))
-    setSaving(false)
-  }, [aiEnabled])
+    setError('')
+    try {
+      await window.electron.ai.saveConfig({ ...config, enabled: aiEnabled })
+      setLocal(config.provider === 'openai-local' ? config : null)
+      setModels(prev => prev.map(m => ({ ...m, active: m.id === bundledId })))
+    } catch {
+      setError('Could not apply the model. Check your settings and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
-  const handleToggleAi = useCallback(async (val) => {
-    setAiEnabledState(val)
-    const cfg = await window.electron.ai.getConfig()
-    await window.electron.ai.saveConfig({ ...(cfg ?? {}), enabled: val })
-  }, [])
+  function useEndpoint(event) {
+    event.preventDefault()
+    try {
+      const url = new URL(endpoint)
+      if (!['http:', 'https:'].includes(url.protocol) ||
+          !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+          url.username || url.password || url.search || url.hash ||
+          !['/', '/v1', '/v1/'].includes(url.pathname) || !modelId.trim()) {
+        throw new Error()
+      }
+      activate({ provider: 'openai-local', endpointURL: url.origin, model: modelId.trim() })
+    } catch {
+      setError('Enter a local server URL (such as http://localhost:1234) and an exact model ID.')
+    }
+  }
+
+  async function handleToggleAi(val) {
+    if (saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const cfg = await window.electron.ai.getConfig()
+      await window.electron.ai.saveConfig({ ...(cfg ?? {}), enabled: val })
+      setAiEnabledState(val)
+    } catch {
+      setError('Could not update AI settings.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
@@ -119,6 +158,20 @@ export default function AISection() {
           </div>
         )}
 
+        <form onSubmit={useEndpoint} style={{ display: 'grid', gap: 8, marginBottom: 16, fontSize: 'var(--font-size-ui)', color: 'var(--text-primary)' }}>
+          <strong>Local OpenAI-compatible server</strong>
+          <span style={{ color: 'var(--text-muted)' }}>Choose a trusted local server. It can receive terminal context.</span>
+          <label>Server URL
+            <input type="url" required value={endpoint} onChange={e => setEndpoint(e.target.value)} style={{ width: '100%', padding: 6 }} />
+          </label>
+          <label>Model ID
+            <input required value={modelId} onChange={e => setModelId(e.target.value)} style={{ width: '100%', padding: 6 }} />
+          </label>
+          <button type="submit" disabled={saving || !aiEnabled}>Use local server</button>
+          {local && <span role="status" style={{ overflowWrap: 'anywhere' }}>Selected · {local.model} at {local.endpointURL}</span>}
+        </form>
+        {error && <p role="alert">{error}</p>}
+
         {/* Category tab switch */}
         <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
           {[
@@ -157,7 +210,9 @@ export default function AISection() {
               model={model}
               isActive={!!model.active}
               isLast={i === arr.length - 1}
-              onActivate={() => handleActivate(model)}
+              onActivate={() => activate({
+                provider: 'llama-server', model: model.path, endpointURL: 'http://localhost:11434',
+              }, model.id)}
               onDownload={() => handleDownload(model.id)}
               onCancel={() => handleCancel(model.id)}
               onDelete={() => handleDelete(model.id)}
